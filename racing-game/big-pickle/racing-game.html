@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Circuit Racer</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{overflow:hidden;background:#1a1a2e;font-family:'Segoe UI',Arial,sans-serif;user-select:none}
+canvas{display:block}
+#hud{position:absolute;top:0;left:0;width:100%;pointer-events:none;color:#fff;padding:20px 30px}
+.hud-row{display:flex;justify-content:space-between;align-items:flex-start}
+#speed{font-size:48px;font-weight:700;text-shadow:0 2px 8px rgba(0,0,0,.9);font-variant-numeric:tabular-nums}
+#speed-unit{font-size:14px;opacity:.6;font-weight:400}
+#pos{font-size:36px;font-weight:700;text-shadow:0 2px 8px rgba(0,0,0,.9)}
+#pos-label{font-size:14px;opacity:.6;text-align:right;margin-top:-4px}
+#lap{font-size:24px;font-weight:600;text-shadow:0 2px 8px rgba(0,0,0,.9)}
+#lap-label{font-size:14px;opacity:.6;text-align:right}
+#minimap-wrap{position:absolute;bottom:24px;right:24px;width:160px;height:160px;border:2px solid rgba(255,255,255,.25);border-radius:6px;background:rgba(0,0,0,.55);overflow:hidden}
+#minimap{width:100%;height:100%;display:block}
+#controls-info{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);color:rgba(255,255,255,.35);font-size:13px;text-align:center;pointer-events:none;text-shadow:0 1px 4px rgba(0,0,0,.8);letter-spacing:.3px}
+#overlay{position:absolute;top:0;left:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;pointer-events:none}
+#overlay-text{font-size:110px;font-weight:900;color:#fff;text-shadow:0 0 50px rgba(255,100,0,.7),0 4px 20px rgba(0,0,0,.8);opacity:0;transition:opacity .08s}
+#overlay-sub{font-size:22px;color:rgba(255,255,255,.8);text-shadow:0 2px 12px rgba(0,0,0,.9);text-align:center;margin-top:-10px;opacity:0;transition:opacity .2s}
+#finish-screen{position:absolute;top:0;left:0;width:100%;height:100%;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.65);pointer-events:none}
+#finish-box{text-align:center}
+#finish-title{font-size:64px;font-weight:900;color:gold;text-shadow:0 0 60px rgba(255,215,0,.5)}
+#finish-pos{font-size:36px;color:#fff;margin-top:8px}
+#finish-restart{font-size:18px;color:rgba(255,255,255,.5);margin-top:20px}
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <div class="hud-row">
+    <div><div id="speed">0</div><div style="font-size:12px;opacity:.5;margin-top:-6px">KM/H</div></div>
+    <div><div id="pos">P1</div><div id="pos-label">POSITION</div></div>
+    <div><div id="lap">1/3</div><div id="lap-label">LAP</div></div>
+  </div>
+</div>
+
+<div id="minimap-wrap"><canvas id="minimap"></canvas></div>
+
+<div id="controls-info">W / UP &mdash; Accelerate &nbsp;&middot;&nbsp; S / DOWN &mdash; Brake &nbsp;&middot;&nbsp; A / LEFT &mdash; Steer &nbsp;&middot;&nbsp; D / RIGHT &mdash; Steer</div>
+
+<div id="overlay">
+  <div>
+    <div id="overlay-text"></div>
+    <div id="overlay-sub"></div>
+  </div>
+</div>
+
+<div id="finish-screen">
+  <div id="finish-box">
+    <div id="finish-title"></div>
+    <div id="finish-pos"></div>
+    <div id="finish-restart">Press R to restart</div>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.163.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ── Constants ──────────────────────────────────────────────
+const ROAD_W = 10;
+const HALF_ROAD = ROAD_W / 2;
+const TRACK_Y = -0.15;
+const MAX_SPEED = 80;
+const ACCEL = 50;
+const BRAKE = 75;
+const FRICTION = 0.983;
+const TURN_SPEED = 2.2;
+const TURN_SPEED_HIGH = 1.4;
+const ROLL_RESIST = 0.994;
+const AI_COUNT = 3;
+const TOTAL_LAPS = 3;
+const RESPAWN_TIME = 2.0;
+const AI_LOOK_AHEAD = 4;
+
+const AI_NAMES = ['RIVAL', 'NEMESIS', 'UNDERDOG'];
+
+// ── Track Layout ───────────────────────────────────────────
+const trackPts = [
+  {x:0, z:0},{x:9, z:0},{x:18, z:0},{x:27, z:0},
+  {x:35, z:-3},{x:38, z:-10},{x:38, z:-18},{x:38, z:-26},
+  {x:35, z:-33},{x:27, z:-36},{x:18, z:-36},{x:9, z:-36},
+  {x:0, z:-36},{x:-8, z:-33},{x:-11, z:-26},{x:-11, z:-18},
+  {x:-11, z:-10},{x:-8, z:-3},
+];
+const N = trackPts.length;
+
+// ── Three.js Setup ─────────────────────────────────────────
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x78c8f0);
+scene.fog = new THREE.Fog(0x78c8f0, 80, 160);
+
+const cam = new THREE.PerspectiveCamera(65, window.innerWidth/window.innerHeight, 0.3, 200);
+
+const amb = new THREE.AmbientLight(0x8899bb, 0.5);
+scene.add(amb);
+
+const sun = new THREE.DirectionalLight(0xffeedd, 1.8);
+sun.position.set(40, 50, 20);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 0.5;
+sun.shadow.camera.far = 120;
+sun.shadow.camera.left = -60;
+sun.shadow.camera.right = 60;
+sun.shadow.camera.top = 60;
+sun.shadow.camera.bottom = -60;
+scene.add(sun);
+scene.add(new THREE.DirectionalLight(0x8888ff, 0.2));
+
+// ── Ground ─────────────────────────────────────────────────
+const groundGeo = new THREE.PlaneGeometry(200, 200);
+const groundMat = new THREE.MeshStandardMaterial({color:0x4a8c3f, roughness:.95});
+const ground = new THREE.Mesh(groundGeo, groundMat);
+ground.rotation.x = -Math.PI/2;
+ground.position.y = -0.2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ── Helper: compute track segment helpers ──────────────────
+function getSeg(i) {
+  const a = trackPts[i % N];
+  const b = trackPts[(i+1) % N];
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const len = Math.sqrt(dx*dx + dz*dz);
+  return { a, b, dx, dz, len, nx: -dz/len, nz: dx/len };
+}
+
+// ── Build Track Meshes ─────────────────────────────────────
+function buildTrack() {
+  const group = new THREE.Group();
+
+  // road surface
+  const verts = [];
+  const uvs = [];
+  const idxs = [];
+  let uvOff = 0;
+  for (let i = 0; i < N; i++) {
+    const s = getSeg(i);
+    const segs = Math.max(1, Math.ceil(s.len / 1.0));
+    for (let j = 0; j < segs; j++) {
+      const t0 = j / segs;
+      const t1 = (j+1) / segs;
+      const x0 = s.a.x + s.dx * t0;
+      const z0 = s.a.z + s.dz * t0;
+      const x1 = s.a.x + s.dx * t1;
+      const z1 = s.a.z + s.dz * t1;
+      const cx = (x0+x1)/2, cz = (z0+z1)/2;
+      // snap to nearest segment for normal
+      const si = getSeg(i);
+      const nx = si.nx, nz = si.nz;
+      const base = verts.length / 3;
+      verts.push(x0 + nx*HALF_ROAD, TRACK_Y, z0 + nz*HALF_ROAD);
+      verts.push(x0 - nx*HALF_ROAD, TRACK_Y, z0 - nz*HALF_ROAD);
+      verts.push(x1 - nx*HALF_ROAD, TRACK_Y, z1 - nz*HALF_ROAD);
+      verts.push(x1 + nx*HALF_ROAD, TRACK_Y, z1 + nz*HALF_ROAD);
+      uvs.push(0, uvOff, 1, uvOff, 1, uvOff+1, 0, uvOff+1);
+      uvOff += 1;
+      idxs.push(base, base+1, base+2, base, base+2, base+3);
+    }
+  }
+  const roadGeo = new THREE.BufferGeometry();
+  roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  roadGeo.setIndex(idxs);
+  roadGeo.computeVertexNormals();
+  const roadMat = new THREE.MeshStandardMaterial({
+    color: 0x3a3a3a, roughness: 0.9, metalness: 0.1
+  });
+  const road = new THREE.Mesh(roadGeo, roadMat);
+  road.receiveShadow = true;
+  group.add(road);
+
+  // center dashes
+  const dashMat = new THREE.MeshStandardMaterial({color:0xffffff, roughness:.6});
+  for (let i = 0; i < N; i++) {
+    const s = getSeg(i);
+    const segs = Math.max(1, Math.ceil(s.len / 1.5));
+    for (let j = 0; j < segs; j++) {
+      if (j % 2 !== 0) continue;
+      const t0 = j / segs;
+      const t1 = Math.min((j+1) / segs, 1);
+      const x0 = s.a.x + s.dx * ((t0+t1)/2);
+      const z0 = s.a.z + s.dz * ((t0+t1)/2);
+      const w = s.len / segs * 0.6;
+      const d = new THREE.Mesh(new THREE.PlaneGeometry(0.3, w), dashMat);
+      d.position.set(x0, TRACK_Y + 0.02, z0);
+      const ang = Math.atan2(s.dx, s.dz);
+      d.rotation.x = -Math.PI/2;
+      d.rotation.z = -ang;
+      group.add(d);
+    }
+  }
+
+  // edge lines
+  const edgeMat = new THREE.MeshStandardMaterial({color:0xffffff, roughness:.5});
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < N; i++) {
+      const s = getSeg(i);
+      const segs = Math.max(1, Math.ceil(s.len / 2));
+      for (let j = 0; j < segs; j++) {
+        const t0 = j / segs;
+        const t1 = (j+1) / segs;
+        const xm = s.a.x + s.dx * ((t0+t1)/2);
+        const zm = s.a.z + s.dz * ((t0+t1)/2);
+        const d = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.2, s.len/segs),
+          edgeMat
+        );
+        const off = (HALF_ROAD - 0.15) * side;
+        d.position.set(xm + s.nx*off, TRACK_Y + 0.02, zm + s.nz*off);
+        const ang = Math.atan2(s.dx, s.dz);
+        d.rotation.x = -Math.PI/2;
+        d.rotation.z = -ang;
+        group.add(d);
+      }
+    }
+  }
+
+  // start/finish line
+  const sf = getSeg(0);
+  const sfx = (sf.a.x + sf.b.x) / 2;
+  const sfz = (sf.a.z + sf.b.z) / 2;
+  const sfMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff, roughness: 0.4, metalness: 0.3
+  });
+  const sfMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.5, ROAD_W), sfMat);
+  sfMesh.position.set(sfx, TRACK_Y + 0.03, sfz);
+  sfMesh.rotation.x = -Math.PI/2;
+  const sfAng = Math.atan2(sf.dx, sf.dz);
+  sfMesh.rotation.z = -sfAng;
+  group.add(sfMesh);
+
+  // checkered pattern on start/finish
+  for (let k = 0; k < 12; k++) {
+    const chk = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.25, ROAD_W/12),
+      new THREE.MeshStandardMaterial({color: k % 2 === 0 ? 0x111111 : 0xffffff, roughness:.5})
+    );
+    const frac = (k / 12) - 0.5;
+    chk.position.set(sfx + sf.nx * frac * ROAD_W, TRACK_Y + 0.04, sfz + sf.nz * frac * ROAD_W);
+    chk.rotation.x = -Math.PI/2;
+    chk.rotation.z = -sfAng;
+    group.add(chk);
+  }
+
+  // barriers
+  const barMat = new THREE.MeshStandardMaterial({color:0xcccccc, roughness:.6});
+  const barH = 0.8;
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < N; i++) {
+      const s = getSeg(i);
+      const segs = Math.max(1, Math.ceil(s.len / 1.5));
+      for (let j = 0; j < segs; j++) {
+        const t0 = j / segs;
+        const t1 = (j+1) / segs;
+        const xm = s.a.x + s.dx * ((t0+t1)/2);
+        const zm = s.a.z + s.dz * ((t0+t1)/2);
+        const w = s.len / segs;
+        const off = side * (HALF_ROAD + 0.4);
+        const bar = new THREE.Mesh(
+          new THREE.BoxGeometry(w, barH, 0.3),
+          new THREE.MeshStandardMaterial({
+            color: (i + j + (side === 1 ? 0 : 1)) % 2 === 0 ? 0xdd2222 : 0xffffff,
+            roughness: .5
+          })
+        );
+        bar.position.set(xm + s.nx*off, TRACK_Y + barH/2 + 0.2, zm + s.nz*off);
+        const ang = Math.atan2(s.dx, s.dz);
+        bar.rotation.y = ang;
+        bar.castShadow = true;
+        bar.receiveShadow = true;
+        group.add(bar);
+      }
+    }
+  }
+
+  return group;
+}
+
+const trackGroup = buildTrack();
+scene.add(trackGroup);
+
+// ── Trees ──────────────────────────────────────────────────
+function placeTrees() {
+  const group = new THREE.Group();
+  // build a set of "forbidden" zones (track + margin)
+  const margin = HALF_ROAD + 3;
+  function onTrack(x, z) {
+    let closest = Infinity;
+    for (let i = 0; i < N; i++) {
+      const s = getSeg(i);
+      // project onto segment
+      let t = ((x - s.a.x)*s.dx + (z - s.a.z)*s.dz) / (s.len*s.len);
+      t = Math.max(0, Math.min(1, t));
+      const px = s.a.x + s.dx * t;
+      const pz = s.a.z + s.dz * t;
+      const d = Math.sqrt((x-px)**2 + (z-pz)**2);
+      if (d < closest) closest = d;
+    }
+    return closest < margin;
+  }
+
+  for (let attempt = 0; attempt < 600; attempt++) {
+    const x = (Math.random() - 0.5) * 110;
+    const z = (Math.random() - 0.5) * 90 - 5;
+    if (onTrack(x, z)) continue;
+
+    const s = 0.6 + Math.random() * 0.8;
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.1*s, 0.15*s, 0.6*s, 4),
+      new THREE.MeshStandardMaterial({color:0x6b4c3b, roughness:.9})
+    );
+    trunk.position.set(x, -0.2 + 0.3*s, z);
+    trunk.castShadow = true;
+
+    const crown = new THREE.Mesh(
+      new THREE.ConeGeometry(0.7*s, 1.4*s, 6),
+      new THREE.MeshStandardMaterial({
+        color: new THREE.Color().setHSL(0.28 + Math.random()*0.06, 0.6, 0.25 + Math.random()*0.2),
+        roughness: .9
+      })
+    );
+    crown.position.set(x, 0.3*s + 0.7*s, z);
+    crown.castShadow = true;
+
+    group.add(trunk);
+    group.add(crown);
+  }
+  return group;
+}
+
+scene.add(placeTrees());
+
+// ── Car Builder ────────────────────────────────────────────
+function createCarModel(color, isPlayer) {
+  const group = new THREE.Group();
+
+  // body
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color, roughness: 0.3, metalness: 0.7
+  });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.35, 2.0), bodyMat);
+  body.position.y = 0.25;
+  body.castShadow = true;
+  group.add(body);
+
+  // cabin
+  const cabinMat = new THREE.MeshStandardMaterial({
+    color: isPlayer ? 0x1a3a6a : 0x222222,
+    roughness: 0.2, metalness: 0.1
+  });
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.3, 1.1), cabinMat);
+  cabin.position.set(0, 0.5, -0.2);
+  cabin.castShadow = true;
+  group.add(cabin);
+
+  // windshield
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x88ccff, roughness: 0.1, metalness: 0.0, transparent: true, opacity: 0.4
+  });
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.28), glassMat);
+  glass.position.set(0, 0.5, 0.56);
+  glass.rotation.x = -0.2;
+  group.add(glass);
+
+  // headlights
+  const hlMat = new THREE.MeshStandardMaterial({color:0xffffaa, emissive:0xffffaa, emissiveIntensity:0.3});
+  const hl = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), hlMat);
+  hl.position.set(0.35, 0.15, 1.02);
+  group.add(hl);
+  const hl2 = hl.clone();
+  hl2.position.set(-0.35, 0.15, 1.02);
+  group.add(hl2);
+
+  // taillights
+  const tlMat = new THREE.MeshStandardMaterial({color:0xff2200, emissive:0xff0000, emissiveIntensity:0.2});
+  const tl = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.05), tlMat);
+  tl.position.set(0.35, 0.15, -1.02);
+  group.add(tl);
+  const tl2 = tl.clone();
+  tl2.position.set(-0.35, 0.15, -1.02);
+  group.add(tl2);
+
+  // wheels
+  const wheelMat = new THREE.MeshStandardMaterial({color:0x111111, roughness:0.8});
+  const wheelPositions = [[0.6, 0, 0.65], [-0.6, 0, 0.65], [0.6, 0, -0.65], [-0.6, 0, -0.65]];
+  for (const [wx, wy, wz] of wheelPositions) {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.12, 8), wheelMat);
+    wheel.rotation.z = Math.PI/2;
+    wheel.position.set(wx, wy, wz);
+    wheel.castShadow = true;
+    group.add(wheel);
+  }
+
+  // exhaust
+  const exhMat = new THREE.MeshStandardMaterial({color:0x555555, metalness:0.8, roughness:0.3});
+  const exh = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.15, 6), exhMat);
+  exh.rotation.x = Math.PI/2;
+  exh.position.set(0.2, 0.08, -1.08);
+  group.add(exh);
+
+  return group;
+}
+
+// ── Waypoint System ────────────────────────────────────────
+function closestWaypoint(x, z) {
+  let best = 0;
+  let bestD = Infinity;
+  for (let i = 0; i < N; i++) {
+    const dx = x - trackPts[i].x;
+    const dz = z - trackPts[i].z;
+    const d = dx*dx + dz*dz;
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  return best;
+}
+
+function projectOnTrack(x, z) {
+  let best = { t: 0, dist: Infinity, idx: 0, px: 0, pz: 0 };
+  for (let i = 0; i < N; i++) {
+    const s = getSeg(i);
+    let t = ((x - s.a.x)*s.dx + (z - s.a.z)*s.dz) / (s.len*s.len);
+    t = Math.max(0, Math.min(1, t));
+    const px = s.a.x + s.dx * t;
+    const pz = s.a.z + s.dz * t;
+    const d = (x-px)**2 + (z-pz)**2;
+    if (d < best.dist) {
+      best = { t, dist: d, idx: i, px, pz };
+    }
+  }
+  return best;
+}
+
+function trackProgress(x, z) {
+  const p = projectOnTrack(x, z);
+  return p.idx + p.t;
+}
+
+// ── Car State ──────────────────────────────────────────────
+function createCarState(name, color, isPlayer, startIdx, speed) {
+  const s = getSeg(startIdx);
+  const x = (s.a.x + s.b.x) / 2;
+  const z = (s.a.z + s.b.z) / 2;
+  const proj = projectOnTrack(x, z);
+  return {
+    name,
+    mesh: createCarModel(color, isPlayer),
+    x, z, rot: Math.atan2(s.dx, s.dz),
+    speed: 0,
+    maxSpeed: speed || MAX_SPEED,
+    steerInput: 0,
+    accelInput: 0,
+    lap: 0,
+    lastWp: startIdx,
+    lastSeg: proj.idx + proj.t,
+    progress: 0,
+    offTimer: 0,
+    isPlayer,
+    color,
+    finishTime: 0,
+    finished: false,
+  };
+}
+
+function initCarPos(car, startIdx) {
+  const s = getSeg(startIdx);
+  const stagger = (startIdx % 3) * 1.2 - 1.2;
+  car.x = (s.a.x + s.b.x) / 2 + s.nx * stagger;
+  car.z = (s.a.z + s.b.z) / 2 + s.nz * stagger;
+  car.rot = Math.atan2(s.dx, s.dz);
+  const proj = projectOnTrack(car.x, car.z);
+  car.speed = 0;
+  car.lap = 0;
+  car.lastWp = startIdx;
+  car.lastSeg = proj.idx + proj.t;
+  car.finished = false;
+  car.finishTime = 0;
+  car.offTimer = 0;
+}
+
+// ── Create Cars ────────────────────────────────────────────
+const playerCar = createCarState('YOU', 0x2266dd, true, 0, MAX_SPEED);
+scene.add(playerCar.mesh);
+
+const aiCars = [];
+const aiColors = [0xdd2222, 0xddcc00, 0x22aa44];
+const aiSpeeds = [68, 63, 57];
+const aiSkills = [0.9, 0.8, 0.72]; // how smoothly they follow waypoints
+const startOffsets = [5, 8, 11]; // waypoint offset from player start
+
+for (let i = 0; i < AI_COUNT; i++) {
+  const car = createCarState(AI_NAMES[i], aiColors[i], false, startOffsets[i], aiSpeeds[i]);
+  aiCars.push(car);
+  scene.add(car.mesh);
+}
+
+// ── Input ──────────────────────────────────────────────────
+const keys = {};
+window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true;
+  if (e.key === 'r' || e.key === 'R') restartGame();
+});
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+// ── Game State ─────────────────────────────────────────────
+let gameState = 'countdown'; // countdown | racing | finished
+let countdownValue = 3;
+let countdownTimer = 0;
+let gameTime = 0;
+let raceWinner = null;
+
+const overlayText = document.getElementById('overlay-text');
+const overlaySub = document.getElementById('overlay-sub');
+const finishScreen = document.getElementById('finish-screen');
+const finishTitle = document.getElementById('finish-title');
+const finishPos = document.getElementById('finish-pos');
+
+function showOverlay(text, sub, duration) {
+  overlayText.textContent = text;
+  overlaySub.textContent = sub || '';
+  overlayText.style.opacity = 1;
+  overlaySub.style.opacity = sub ? 1 : 0;
+  if (duration) {
+    setTimeout(() => {
+      overlayText.style.opacity = 0;
+      overlaySub.style.opacity = 0;
+    }, duration);
+  }
+}
+
+function startCountdown() {
+  gameState = 'countdown';
+  countdownValue = 3;
+  countdownTimer = 0;
+  showOverlay('3', '', 0);
+  setTimeout(() => showOverlay('2', '', 0), 1000);
+  setTimeout(() => showOverlay('1', '', 0), 2000);
+  setTimeout(() => {
+    showOverlay('GO!', '', 800);
+    gameState = 'racing';
+  }, 3000);
+}
+
+function restartGame() {
+  finishScreen.style.display = 'none';
+  raceWinner = null;
+  gameTime = 0;
+
+  // reset player
+  initCarPos(playerCar, 0);
+  playerCar.speed = 0;
+
+  // reset AI
+  for (let i = 0; i < AI_COUNT; i++) {
+    const car = aiCars[i];
+    initCarPos(car, startOffsets[i]);
+    car.speed = 0;
+    car.lap = 0;
+    car.finished = false;
+  }
+
+  startCountdown();
+}
+
+// ── Physics Update ─────────────────────────────────────────
+function updateCar(car, dt) {
+  if (car.finished) return;
+
+  // acceleration
+  if (car.isPlayer) {
+    const accel = keys['w'] || keys['arrowup'] ? 1 : 0;
+    const brake = keys['s'] || keys['arrowdown'] ? 1 : 0;
+
+    if (accel) car.speed += ACCEL * dt;
+    else if (brake) car.speed -= BRAKE * dt;
+    else car.speed *= FRICTION;
+
+    let steer = 0;
+    if (keys['a'] || keys['arrowleft']) steer = 1;
+    if (keys['d'] || keys['arrowright']) steer -= 1;
+    car.steerInput = steer;
+    car.accelInput = accel - brake;
+  }
+
+  // steering
+  const absSpeed = Math.abs(car.speed);
+  if (absSpeed > 0.5) {
+    const turnRate = TURN_SPEED_HIGH + (TURN_SPEED - TURN_SPEED_HIGH) * Math.max(0, 1 - absSpeed/MAX_SPEED);
+    const steerFactor = car.steerInput * turnRate * dt;
+    car.rot += steerFactor;
+  }
+
+  // friction
+  car.speed *= FRICTION;
+
+  // clamp
+  car.speed = Math.max(-15, Math.min(car.maxSpeed, car.speed));
+
+  // movement
+  if (absSpeed > 0.01) {
+    car.x += Math.sin(car.rot) * car.speed * dt;
+    car.z += Math.cos(car.rot) * car.speed * dt;
+  }
+
+  // track bounds / respawn
+  const proj = projectOnTrack(car.x, car.z);
+  const distFromCenter = Math.sqrt(proj.dist);
+
+  if (distFromCenter > HALF_ROAD + 1.5) {
+    car.offTimer += dt;
+    if (car.offTimer > RESPAWN_TIME) {
+      // respawn on track
+      const si = getSeg(Math.round(proj.idx) % N);
+      car.x = si.a.x;
+      car.z = si.a.z;
+      car.rot = Math.atan2(si.dx, si.dz);
+      car.speed *= 0.3;
+      car.offTimer = 0;
+    }
+    // push back toward track
+    const push = (distFromCenter - HALF_ROAD) * 0.5;
+    const dirX = car.x - proj.px;
+    const dirZ = car.z - proj.pz;
+    const dirl = Math.sqrt(dirX*dirX + dirZ*dirZ);
+    if (dirl > 0.01) {
+      car.x -= (dirX/dirl) * push * dt * 3;
+      car.z -= (dirZ/dirl) * push * dt * 3;
+    }
+    car.speed *= 0.995;
+  } else {
+    car.offTimer = 0;
+  }
+
+  // Lap detection using segment crossing (proj already computed above)
+  const curSeg = proj.idx + proj.t;
+
+  if (car.lastSeg !== undefined && car.lastSeg > N - 0.5 && curSeg < 0.5) {
+    car.lap++;
+    if (car.lap >= TOTAL_LAPS) {
+      car.finished = true;
+      car.finishTime = gameTime;
+      if (car.isPlayer) finishRace(car);
+      checkRaceEnd();
+    }
+  }
+  car.lastSeg = curSeg;
+
+  // Waypoint tracking for AI steering targets
+  const curWp = closestWaypoint(car.x, car.z);
+  const diff = (curWp - car.lastWp + N) % N;
+  if (diff > 0 && diff < N/2) {
+    car.lastWp = curWp;
+  }
+
+  // Progress for position sorting
+  car.progress = car.lap * N + curSeg;
+}
+
+function finishRace(car) {
+  const pos = getPosition(car);
+  const total = AI_COUNT + 1;
+  let posStr;
+  if (pos === 1) posStr = '1st';
+  else if (pos === 2) posStr = '2nd';
+  else if (pos === 3) posStr = '3rd';
+  else posStr = `${pos}th`;
+
+  gameState = 'finished';
+  finishTitle.textContent = pos === 1 ? 'VICTORY!' : 'FINISH!';
+  finishPos.textContent = `${posStr} Place — ${car.lap} Laps`;
+  finishScreen.style.display = 'flex';
+}
+
+function checkRaceEnd() {
+  // end race when all AI have finished or player has finished
+  const allDone = aiCars.every(c => c.finished);
+  if (allDone && playerCar.finished) {
+    // all done, already showing finish screen
+  } else if (playerCar.finished) {
+    // player finished, let them see result but game continues for AI
+    setTimeout(() => {
+      // maybe end after a delay
+    }, 5000);
+  }
+}
+
+function getPosition(car) {
+  const allCars = [playerCar, ...aiCars].filter(c => !c.finished || c === car);
+  const sorted = [...allCars].sort((a, b) => b.progress - a.progress);
+  const idx = sorted.indexOf(car);
+  return idx + 1;
+}
+
+// ── AI Logic ───────────────────────────────────────────────
+function updateAI(car, dt) {
+  if (car.finished) return;
+
+  const idx = aiCars.indexOf(car);
+  const skill = aiSkills[idx];
+
+  // target waypoint: look ahead based on speed
+  const lookAhead = Math.min(N-1, 2 + Math.floor(car.speed / 20));
+  const targetWp = (car.lastWp + lookAhead) % N;
+  const target = trackPts[targetWp];
+
+  // direction to target
+  const dx = target.x - car.x;
+  const dz = target.z - car.z;
+  const targetAng = Math.atan2(dx, dz);
+
+  // angle difference
+  let angDiff = targetAng - car.rot;
+  while (angDiff > Math.PI) angDiff -= Math.PI * 2;
+  while (angDiff < -Math.PI) angDiff += Math.PI * 2;
+
+  // steering
+  car.steerInput = Math.max(-1, Math.min(1, angDiff * 2.0 * skill));
+
+  // throttle: slow down approaching sharper turns
+  const turnSharpness = Math.abs(angDiff);
+  const speedFactor = 1 - turnSharpness * 0.6;
+  const targetSpeed = car.maxSpeed * speedFactor;
+
+  if (car.speed < targetSpeed) car.accelInput = 1;
+  else car.accelInput = -0.3 * ((car.speed - targetSpeed) / targetSpeed);
+
+  // apply acceleration
+  if (car.accelInput > 0) car.speed += ACCEL * dt * car.accelInput;
+  else car.speed += BRAKE * dt * car.accelInput * 0.5;
+
+  // random variation
+  car.speed += (Math.random() - 0.5) * 2 * dt;
+}
+
+// ── Car-to-Car Collision ───────────────────────────────────
+function handleCollisions() {
+  const allCars = [playerCar, ...aiCars];
+  for (let i = 0; i < allCars.length; i++) {
+    for (let j = i + 1; j < allCars.length; j++) {
+      const a = allCars[i];
+      const b = allCars[j];
+      if (a.finished || b.finished) continue;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const dist = Math.sqrt(dx*dx + dz*dz);
+      const minDist = 0.9;
+      if (dist < minDist && dist > 0.01) {
+        const push = (minDist - dist) * 0.5;
+        const nx = dx / dist;
+        const nz = dz / dist;
+        a.x -= nx * push;
+        a.z -= nz * push;
+        b.x += nx * push;
+        b.z += nz * push;
+        // speed exchange
+        const relV = (a.speed - b.speed);
+        if (relV > 0) {
+          a.speed -= relV * 0.2;
+          b.speed += relV * 0.2;
+        }
+      }
+    }
+  }
+}
+
+// ── Camera ─────────────────────────────────────────────────
+function updateCamera(dt) {
+  const car = playerCar;
+  const dist = 8;
+  const height = 4.5;
+
+  // behind the car
+  const targetX = car.x - Math.sin(car.rot) * dist;
+  const targetZ = car.z - Math.cos(car.rot) * dist;
+  const targetY = height;
+
+  // speed effect: pull camera back at high speed
+  const speedRatio = Math.abs(car.speed) / MAX_SPEED;
+  const speedOffset = speedRatio * 3;
+
+  const finalX = car.x - Math.sin(car.rot) * (dist + speedOffset);
+  const finalZ = car.z - Math.cos(car.rot) * (dist + speedOffset);
+  const finalY = height + speedRatio * 1;
+
+  // smooth follow
+  const lerp = 1 - Math.pow(0.001, dt);
+  cam.position.x += (finalX - cam.position.x) * lerp;
+  cam.position.y += (finalY - cam.position.y) * lerp;
+  cam.position.z += (finalZ - cam.position.z) * lerp;
+
+  const lookX = car.x + Math.sin(car.rot) * 3;
+  const lookZ = car.z + Math.cos(car.rot) * 3;
+  cam.lookAt(lookX, 0.5, lookZ);
+
+  // FOV shift for speed feel
+  cam.fov = 65 + speedRatio * 10;
+  cam.updateProjectionMatrix();
+}
+
+// ── Minimap ────────────────────────────────────────────────
+const minimapCanvas = document.getElementById('minimap');
+const mctx = minimapCanvas.getContext('2d');
+
+function updateMinimap() {
+  const w = 160, h = 160;
+  const dpr = window.devicePixelRatio || 1;
+  minimapCanvas.width = w * dpr;
+  minimapCanvas.height = h * dpr;
+  minimapCanvas.style.width = w + 'px';
+  minimapCanvas.style.height = h + 'px';
+  mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  // track bounds: x: [-14, 41], z: [-39, 3]
+  const minX = -14, maxX = 41;
+  const minZ = -39, maxZ = 3;
+  const rangeX = maxX - minX;
+  const rangeZ = maxZ - minZ;
+  const scale = Math.min(w / rangeX, h / rangeZ) * 0.85;
+  const ox = (w - rangeX * scale) / 2;
+  const oy = (h - rangeZ * scale) / 2;
+
+  function toScreen(x, z) {
+    return [ox + (x - minX) * scale, oy + (z - minZ) * scale];
+  }
+
+  mctx.clearRect(0, 0, w, h);
+
+  // draw track
+  mctx.strokeStyle = 'rgba(100,100,100,0.6)';
+  mctx.lineWidth = 10;
+  mctx.beginPath();
+  for (let i = 0; i <= N; i++) {
+    const p = trackPts[i % N];
+    const [sx, sy] = toScreen(p.x, p.z);
+    if (i === 0) mctx.moveTo(sx, sy);
+    else mctx.lineTo(sx, sy);
+  }
+  mctx.stroke();
+
+  // track center line
+  mctx.strokeStyle = 'rgba(180,180,180,0.3)';
+  mctx.lineWidth = 2;
+  mctx.setLineDash([3, 4]);
+  mctx.beginPath();
+  for (let i = 0; i <= N; i++) {
+    const p = trackPts[i % N];
+    const [sx, sy] = toScreen(p.x, p.z);
+    if (i === 0) mctx.moveTo(sx, sy);
+    else mctx.lineTo(sx, sy);
+  }
+  mctx.stroke();
+  mctx.setLineDash([]);
+
+  // start/finish line
+  const sf = getSeg(0);
+  const [sfx1, sfy1] = toScreen(sf.a.x + sf.nx*HALF_ROAD, sf.a.z + sf.nz*HALF_ROAD);
+  const [sfx2, sfy2] = toScreen(sf.a.x - sf.nx*HALF_ROAD, sf.a.z - sf.nz*HALF_ROAD);
+  mctx.strokeStyle = '#fff';
+  mctx.lineWidth = 2;
+  mctx.beginPath();
+  mctx.moveTo(sfx1, sfy1);
+  mctx.lineTo(sfx2, sfy2);
+  mctx.stroke();
+
+  // car dots
+  const allCars = [playerCar, ...aiCars];
+  for (let ci = 0; ci < allCars.length; ci++) {
+    const car = allCars[ci];
+    const [cx, cy] = toScreen(car.x, car.z);
+    const color = ci === 0 ? '#66bbff' :
+      ['#ff4444', '#ddcc00', '#44cc66'][ci - 1];
+    const isFinished = car.finished;
+
+    mctx.beginPath();
+    mctx.arc(cx, cy, isFinished ? 3 : 4, 0, Math.PI*2);
+    mctx.fillStyle = color;
+    mctx.fill();
+    mctx.strokeStyle = 'rgba(255,255,255,0.6)';
+    mctx.lineWidth = 1;
+    mctx.stroke();
+
+    // direction indicator
+    const dlen = 6;
+    mctx.beginPath();
+    mctx.moveTo(cx, cy);
+    mctx.lineTo(cx + Math.sin(car.rot) * dlen, cy + Math.cos(car.rot) * dlen);
+    mctx.strokeStyle = color;
+    mctx.lineWidth = 1.5;
+    mctx.stroke();
+  }
+}
+
+// ── HUD ────────────────────────────────────────────────────
+const speedEl = document.getElementById('speed');
+const posEl = document.getElementById('pos');
+const lapEl = document.getElementById('lap');
+
+function updateHUD() {
+  const spd = Math.round(Math.abs(playerCar.speed) * 3.6);
+  speedEl.textContent = spd;
+
+  const pos = getPosition(playerCar);
+  posEl.textContent = `P${pos}`;
+
+  const lap = Math.min(playerCar.lap + 1, TOTAL_LAPS);
+  lapEl.textContent = `${lap}/${TOTAL_LAPS}`;
+}
+
+// ── Resize ─────────────────────────────────────────────────
+window.addEventListener('resize', () => {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  cam.aspect = w / h;
+  cam.updateProjectionMatrix();
+  renderer.setSize(w, h);
+});
+
+// ── Game Loop ──────────────────────────────────────────────
+let lastTime = 0;
+
+function gameLoop(time) {
+  const dt = Math.min((time - lastTime) / 1000, 0.05);
+  lastTime = time;
+
+  if (gameState === 'racing') {
+    gameTime += dt;
+
+    // AI
+    for (const car of aiCars) {
+      updateAI(car, dt);
+    }
+
+    // update all cars
+    updateCar(playerCar, dt);
+    for (const car of aiCars) {
+      updateCar(car, dt);
+    }
+
+    // collisions
+    handleCollisions();
+
+    // HUD
+    updateHUD();
+
+    // minimap
+    updateMinimap();
+  }
+
+  // camera always follows (even during countdown)
+  updateCamera(dt);
+
+  renderer.render(scene, cam);
+  requestAnimationFrame(gameLoop);
+}
+
+// ── Start ──────────────────────────────────────────────────
+// Initial camera position
+cam.position.set(10, 15, 20);
+cam.lookAt(0, 0, 0);
+
+showOverlay('Circuit Racer', 'WASD / Arrow Keys to drive', 2000);
+setTimeout(startCountdown, 2500);
+
+requestAnimationFrame(gameLoop);
+
+// Log instructions
+console.log('🏁 Circuit Racer');
+console.log('Controls: W/UP=Accelerate  S/DOWN=Brake  A/LEFT=Steer Left  D/RIGHT=Steer Right  R=Restart');
+</script>
+</body>
+</html>

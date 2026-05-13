@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Flight Simulator</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="hud-canvas-container">
+    <canvas id="hud-canvas"></canvas>
+  </div>
+  <div id="info-overlay">
+    <div class="info-row">
+      <span class="key">W/S</span><span class="val">Pitch</span>
+      <span class="key">A/D</span><span class="val">Roll</span>
+      <span class="key">Q/E</span><span class="val">Yaw</span>
+      <span class="key">Shift</span><span class="val">Throttle Up</span>
+      <span class="key">Ctrl</span><span class="val">Throttle Down</span>
+      <span class="key">R</span><span class="val">Reset</span>
+    </div>
+  </div>
+  <div id="loading">Loading Flight Simulator...</div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+    }
+  }
+  </script>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

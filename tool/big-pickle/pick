@@ -1,0 +1,275 @@
+#!/usr/bin/env python3
+"""pick - interactive fuzzy finder for the terminal"""
+
+import os
+import sys
+import termios
+import tty
+import select
+
+VERSION = "0.1.0"
+
+
+def main():
+    if len(sys.argv) > 1:
+        if sys.argv[1] in ("-v", "--version"):
+            print(f"pick v{VERSION}")
+            sys.exit(0)
+        if sys.argv[1] in ("-h", "--help"):
+            print(f"pick v{VERSION} — interactive fuzzy finder")
+            print()
+            print("usage: <command> | pick")
+            print()
+            print("Pipes stdin lines into interactive fuzzy search.")
+            print("Type to filter. Navigate with arrows / Ctrl-N/P.")
+            print("Press Enter to select, Esc / Ctrl-C / Ctrl-D to cancel.")
+            sys.exit(0)
+
+    if not sys.stdin.isatty():
+        candidates = [ln.rstrip("\n\r") for ln in sys.stdin]
+    else:
+        print(f"pick v{VERSION} — interactive fuzzy finder", file=sys.stderr)
+        print(f"usage: <command> | pick", file=sys.stderr)
+        sys.exit(1)
+
+    if not candidates:
+        sys.exit(1)
+
+    candidates = _dedup(candidates)
+
+    try:
+        tty_fd = os.open("/dev/tty", os.O_RDWR)
+    except OSError:
+        sys.stdout.write(candidates[0] + "\n")
+        sys.exit(0)
+
+    old = None
+    try:
+        old = termios.tcgetattr(tty_fd)
+        sel = _loop(candidates, tty_fd, old)
+    finally:
+        if old is not None:
+            termios.tcsetattr(tty_fd, termios.TCSADRAIN, old)
+        sys.stdout.write("\033[?25h\033[0m\033[J")
+        sys.stdout.flush()
+        os.close(tty_fd)
+
+    if sel is not None:
+        sys.stdout.write(sel + "\n")
+        sys.stdout.flush()
+    else:
+        sys.exit(1)
+
+
+def _dedup(xs):
+    seen = set()
+    return [x for x in xs if not (x in seen or seen.add(x))]
+
+
+def _loop(items, fd, old_state):
+    tty.setraw(fd)
+
+    query = ""
+    matches = list(items)
+    selected = 0
+    info = _Info(rows=24, cols=80)
+
+    sys.stdout.write("\033[?25l")
+    _render(query, 0, items, matches, selected, info)
+
+    while True:
+        key = _read_key(fd)
+
+        if key == "enter":
+            return matches[selected] if matches else None
+        if key in ("ctrl-c", "ctrl-d", "escape"):
+            return None
+
+        changed = True
+        if key == "backspace":
+            if query:
+                query = query[:-1]
+        elif key == "ctrl-u":
+            query = ""
+        elif key == "ctrl-w":
+            query = _delete_word(query)
+        elif key in ("up", "ctrl-p"):
+            if matches:
+                selected = len(matches) - 1 if selected <= 0 else selected - 1
+            changed = False
+        elif key in ("down", "ctrl-n"):
+            if matches:
+                selected = 0 if selected >= len(matches) - 1 else selected + 1
+            changed = False
+        elif isinstance(key, str) and len(key) == 1 and key.isprintable():
+            query += key
+        else:
+            changed = False
+
+        if changed:
+            matches = _fuzzy(query, items)
+            selected = min(selected, max(0, len(matches) - 1))
+
+        _render(query, len(query), items, matches, selected, info)
+
+
+def _delete_word(s):
+    i = len(s)
+    while i > 0 and s[i - 1] == " ":
+        i -= 1
+    while i > 0 and s[i - 1] != " ":
+        i -= 1
+    return s[:i]
+
+
+class _Info:
+    def __init__(self, rows=24, cols=80):
+        self.rows = rows
+        self.cols = cols
+
+    def update(self):
+        try:
+            self.rows, self.cols = os.get_terminal_size()
+        except ValueError:
+            pass
+
+
+def _render(query, cursor, items, matches, selected, info):
+    info.update()
+    rows, cols = info.rows, info.cols
+    max_items = rows - 2
+
+    total = len(matches)
+    scroll = max(0, min(total - max_items, selected - max_items + 1))
+    if total <= max_items:
+        scroll = 0
+    visible = matches[scroll : scroll + max_items]
+
+    buf = ["\033[H"]
+
+    # prompt
+    left = query[:cursor]
+    right = query[cursor:]
+    prompt = f"> {left}|{right}"
+    if len(prompt) > cols:
+        prompt = "…" + prompt[-(cols - 1) :]
+    buf.append(f"\033[7m {prompt:<{cols-2}}\033[0m\033[K")
+
+    # results
+    for i, item in enumerate(visible):
+        idx = scroll + i
+        d = item[: cols - 3]
+        if idx == selected:
+            buf.append(f"\n\033[7m  {d}\033[0m\033[K")
+        else:
+            buf.append(f"\n  {d}\033[K")
+
+    for _ in range(rows - 2 - len(visible)):
+        buf.append("\n\033[K")
+
+    # status
+    idx_display = f"{selected + 1}" if total > 0 else "0"
+    status = f" {idx_display}/{total}"
+    if total != len(items):
+        status += f"  ({len(items)} total)"
+    buf.append(f"\n\033[2m{status:>{cols-1}}\033[0m\033[K")
+
+    sys.stdout.write("".join(buf))
+    sys.stdout.flush()
+
+
+def _fuzzy(query, items):
+    if not query:
+        return list(items)
+    scored = []
+    for item in items:
+        s = _fscore(query, item)
+        if s is not None:
+            scored.append((s, len(scored), item))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    return [s[2] for s in scored]
+
+
+def _fscore(query, target):
+    q = query.lower()
+    t = target.lower()
+    qi = 0
+    score = 1.0
+    prev = -2
+
+    for qc in q:
+        fi = t.find(qc, qi)
+        if fi == -1:
+            return None
+
+        if fi == 0:
+            score += 10
+        elif fi == qi:
+            score += 8
+        elif fi == prev + 1:
+            score += 5
+        else:
+            gap = fi - prev
+            score += max(0.0, 3.0 - gap * 0.3)
+
+        if fi > 0 and t[fi - 1] in " _-./\\":
+            score += 3
+
+        qi = fi + 1
+        prev = fi
+
+    score -= prev * 0.05
+    return score
+
+
+def _read_key(fd):
+    ch = os.read(fd, 1)
+    if ch == b"\x1b":
+        if select.select([fd], [], [], 0.05)[0]:
+            seq = os.read(fd, 2)
+            if seq == b"[A":
+                return "up"
+            if seq == b"[B":
+                return "down"
+            if seq == b"[C":
+                return "right"
+            if seq == b"[D":
+                return "left"
+            if seq in (b"[H", b"[1~"):
+                return "ctrl-a"
+            if seq in (b"[F", b"[4~"):
+                return "ctrl-e"
+            if seq == b"[3":
+                os.read(fd, 1)
+                return "delete"
+        return "escape"
+    if ch in (b"\r", b"\n"):
+        return "enter"
+    if ch == b"\x03":
+        return "ctrl-c"
+    if ch in (b"\x7f", b"\x08"):
+        return "backspace"
+    if ch == b"\x01":
+        return "ctrl-a"
+    if ch == b"\x05":
+        return "ctrl-e"
+    if ch == b"\x0e":
+        return "ctrl-n"
+    if ch == b"\x10":
+        return "ctrl-p"
+    if ch == b"\x15":
+        return "ctrl-u"
+    if ch == b"\x17":
+        return "ctrl-w"
+    if ch == b"\x04":
+        return "ctrl-d"
+    if ch == b"\x09":
+        return "tab"
+    try:
+        return ch.decode("ascii")
+    except ValueError:
+        return None
+
+
+if __name__ == "__main__":
+    main()

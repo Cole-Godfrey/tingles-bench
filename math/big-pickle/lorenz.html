@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lorenz Attractor</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#06060b;overflow:hidden;font-family:Georgia,serif;cursor:crosshair}
+canvas{display:block}
+.overlay{position:fixed;pointer-events:none;left:50%;transform:translateX(-50%)}
+.title{top:32px;color:rgba(255,255,255,0.06);font-size:22px;letter-spacing:.35em;text-transform:uppercase}
+.eq{bottom:36px;color:rgba(255,255,255,0.12);font-size:13px;text-align:center;letter-spacing:.04em;line-height:1.8}
+.eq span{display:inline-block;margin:0 12px;color:rgba(255,255,255,0.07)}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="overlay title">Strange Attractor</div>
+<div class="overlay eq">
+  <span>dx/dt = &sigma;(y &minus; x)</span>
+  <span>dy/dt = x(&rho; &minus; z) &minus; y</span>
+  <span>dz/dt = xy &minus; &beta;z</span><br>
+  <span>&sigma; = 10 &nbsp; &rho; = 28 &nbsp; &beta; = 8/3</span>
+</div>
+<script>
+"use strict";
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, dpr;
+
+function resize() {
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  ctx.scale(dpr, dpr);
+}
+resize();
+window.addEventListener('resize', resize);
+
+const σ = 10, ρ = 28, β = 8/3, dt = 0.007;
+const N = 5500, TRAILS = 6;
+
+function generate(ox, oy, oz) {
+  const pts = new Float64Array(N * 3);
+  let x = ox, y = oy, z = oz;
+  for (let i = 0; i < N; i++) {
+    pts[i*3] = x; pts[i*3+1] = y; pts[i*3+2] = z;
+    const dx = σ * (y - x);
+    const dy = x * (ρ - z) - y;
+    const dz = x * y - β * z;
+    x += dx * dt; y += dy * dt; z += dz * dt;
+  }
+  return pts;
+}
+
+const all = [];
+const spread = 0.25;
+for (let t = 0; t < TRAILS; t++) {
+  const f = (t - (TRAILS-1)/2) * spread;
+  all.push(generate(0.1 + f*0.3, 0.1 + f, 0.1 + f*0.2));
+}
+
+const STAR_N = 400;
+const stars = Array.from({length: STAR_N}, () => ({
+  x: Math.random() * 2 - 1,
+  y: Math.random() * 2 - 1,
+  r: Math.random() * 1 + 0.3,
+  a: Math.random() * 0.5 + 0.15,
+  sp: Math.random() * 0.02 + 0.003,
+  ph: Math.random() * Math.PI * 2
+}));
+
+function project(px, py, pz, ca, sa, cb, sb) {
+  let x1 = px * cb - pz * sb;
+  let z1 = px * sb + pz * cb;
+  let y1 = py;
+  let y2 = y1 * ca - z1 * sa;
+  let z2 = y1 * sa + z1 * ca;
+  const s = 300 / (300 + z2 * 0.13 + 16);
+  return { sx: x1 * 7 * s + W/2, sy: y2 * 7 * s + H/2, s };
+}
+
+function hsl(h, s, l) { return `hsl(${h},${s}%,${l}%)`; }
+
+const COLORS = 30;
+const hueOff = [0, 35, 70, 110, 155, 200];
+const satOff = [15, 10, 5, 0, -5, -10];
+
+let mx = 0.5, my = 0.5;
+document.addEventListener('mousemove', e => {
+  mx = e.clientX / W; my = e.clientY / H;
+});
+document.addEventListener('touchmove', e => {
+  mx = e.touches[0].clientX / W;
+  my = e.touches[0].clientY / H;
+}, {passive: true});
+
+let frame = 0;
+
+function draw() {
+  frame++;
+  ctx.fillStyle = '#06060b';
+  ctx.fillRect(0, 0, W, H);
+
+  const t = frame * 0.004;
+  const ca = Math.cos(0.3 + Math.sin(t * 0.6) * 0.15 + (my - 0.5) * 0.3);
+  const sa = Math.sin(0.3 + Math.sin(t * 0.6) * 0.15 + (my - 0.5) * 0.3);
+  const cb = Math.cos(t + (mx - 0.5) * 0.5);
+  const sb = Math.sin(t + (mx - 0.5) * 0.5);
+
+  const rad = Math.min(W, H) * 0.45;
+  for (const star of stars) {
+    const tw = Math.sin(frame * star.sp + star.ph) * 0.3 + 0.7;
+    const px = star.x * rad + W/2;
+    const py = star.y * rad * (H/W) + H/2;
+    if (px < 0 || px > W || py < 0 || py > H) continue;
+    ctx.globalAlpha = star.a * tw;
+    ctx.fillStyle = '#c8d8ff';
+    ctx.beginPath();
+    ctx.arc(px, py, star.r * tw * 0.6 + 0.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  const segs = new Map();
+  const n = N - 1;
+
+  for (let ti = 0; ti < TRAILS; ti++) {
+    const pts = all[ti];
+    let px1, py1, ps1;
+    for (let i = 0; i < n; i++) {
+      const j = i * 3;
+      const p = project(pts[j], pts[j+1], pts[j+2], ca, sa, cb, sb);
+      if (i === 0) { px1 = p.sx; py1 = p.sy; ps1 = p.s; continue; }
+      const zNorm = (pts[j+2] + 15) / 55;
+      const ci = Math.min(COLORS - 1, Math.floor(zNorm * COLORS));
+      const h = (hueOff[ti] + ci * 5 + frame * 0.02) % 360;
+      const s = 75 + satOff[ti] + ci * 0.3;
+      const l = 25 + ci * 1.2 + ps1 * 15;
+      const key = `${Math.round(h)},${Math.round(s)},${Math.round(l)}`;
+      if (!segs.has(key)) segs.set(key, []);
+      segs.get(key).push(px1, py1, p.sx, p.sy);
+      px1 = p.sx; py1 = p.sy; ps1 = p.s;
+    }
+  }
+
+  ctx.globalCompositeOperation = 'lighter';
+  for (const [key, arr] of segs) {
+    const [h, s, l] = key.split(',').map(Number);
+    ctx.beginPath();
+    ctx.strokeStyle = hsl(h, s, Math.min(l, 85));
+    ctx.lineWidth = 1.2 + (l - 20) * 0.015;
+    for (let i = 0; i < arr.length; i += 4) {
+      ctx.moveTo(arr[i], arr[i+1]);
+      ctx.lineTo(arr[i+2], arr[i+3]);
+    }
+    ctx.stroke();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+
+  const grad = ctx.createRadialGradient(W/2, H/2, Math.min(W,H)*0.1, W/2, H/2, Math.max(W,H)*0.75);
+  grad.addColorStop(0, 'rgba(0,0,0,0)');
+  grad.addColorStop(1, 'rgba(0,0,0,0.55)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  requestAnimationFrame(draw);
+}
+
+draw();
+</script>
+</body>
+</html>

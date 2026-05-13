@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Big Pickle | Artisan Pickles</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      color: #1a1a1a;
+      line-height: 1.6;
+    }
+    .container { max-width: 1100px; margin: 0 auto; padding: 0 1.5rem; }
+
+    nav {
+      position: fixed; top: 0; width: 100%; z-index: 100;
+      background: rgba(255,255,255,.95); backdrop-filter: blur(6px);
+      border-bottom: 1px solid #eee;
+    }
+    nav .container {
+      display: flex; align-items: center; justify-content: space-between;
+      height: 64px;
+    }
+    .logo {
+      font-size: 1.5rem; font-weight: 800; letter-spacing: -0.5px;
+      color: #2d6a4f;
+    }
+    .logo span { color: #e67e22; }
+    .nav-links { display: flex; gap: 2rem; list-style: none; }
+    .nav-links a {
+      text-decoration: none; color: #555; font-weight: 500;
+      transition: color .2s;
+    }
+    .nav-links a:hover { color: #2d6a4f; }
+
+    .hero {
+      min-height: 100vh;
+      display: flex; align-items: center;
+      background: linear-gradient(135deg, #fefae0 0%, #e9edc9 100%);
+    }
+    .hero .container { display: flex; align-items: center; gap: 4rem; padding-top: 4rem; }
+    .hero-content { flex: 1; }
+    .hero-content h1 {
+      font-size: 3.5rem; font-weight: 800; line-height: 1.15;
+      margin-bottom: 1rem;
+    }
+    .hero-content h1 span { color: #e67e22; }
+    .hero-content p {
+      font-size: 1.2rem; color: #555; margin-bottom: 2rem;
+      max-width: 480px;
+    }
+    .hero-visual { flex: 1; text-align: center; }
+    .hero-visual svg { width: 100%; max-width: 400px; height: auto; }
+
+    .btn {
+      display: inline-block; padding: .85rem 2rem; border-radius: 999px;
+      font-weight: 600; text-decoration: none; cursor: pointer;
+      border: none; transition: transform .2s, box-shadow .2s;
+    }
+    .btn:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,0,0,.1); }
+    .btn-primary { background: #2d6a4f; color: #fff; }
+    .btn-outline { background: transparent; color: #2d6a4f; border: 2px solid #2d6a4f; }
+    .hero-buttons { display: flex; gap: 1rem; flex-wrap: wrap; }
+
+    section { padding: 5rem 0; }
+    section h2 {
+      font-size: 2.2rem; font-weight: 700; text-align: center;
+      margin-bottom: .5rem;
+    }
+    section .subtitle {
+      text-align: center; color: #777; margin-bottom: 3rem; font-size: 1.1rem;
+    }
+
+    .about { background: #fff; }
+    .about-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 3rem;
+      align-items: center;
+    }
+    .about-grid p { color: #555; }
+
+    .products { background: #f8f9fa; }
+    .product-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 2rem;
+    }
+    .product-card {
+      background: #fff; border-radius: 12px; padding: 2rem;
+      box-shadow: 0 2px 12px rgba(0,0,0,.06); transition: transform .2s;
+      text-align: center;
+    }
+    .product-card:hover { transform: translateY(-4px); }
+    .product-card .icon { font-size: 2.5rem; margin-bottom: 1rem; }
+    .product-card h3 { margin-bottom: .5rem; }
+    .product-card p { color: #666; font-size: .95rem; }
+    .product-card .price {
+      display: inline-block; margin-top: 1rem;
+      background: #e9edc9; padding: .35rem 1rem; border-radius: 999px;
+      font-weight: 700; color: #2d6a4f;
+    }
+
+    .contact { background: #fff; }
+    .contact-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 3rem;
+    }
+    .contact-info h3 { margin-bottom: .5rem; color: #2d6a4f; }
+    .contact-info p { color: #555; margin-bottom: 1.5rem; }
+    .contact-info .detail { display: flex; align-items: center; gap: .75rem; margin-bottom: 1rem; }
+    .contact-info .detail span { font-size: 1.3rem; }
+
+    .contact-form input,
+    .contact-form textarea {
+      width: 100%; padding: .85rem 1rem; border: 1px solid #ddd;
+      border-radius: 8px; font-family: inherit; font-size: 1rem;
+      margin-bottom: 1rem;
+    }
+    .contact-form textarea { resize: vertical; min-height: 120px; }
+    .contact-form input:focus,
+    .contact-form textarea:focus { outline: none; border-color: #2d6a4f; }
+
+    footer {
+      background: #1a1a1a; color: #aaa; text-align: center;
+      padding: 2rem 0; font-size: .9rem;
+    }
+    footer strong { color: #e67e22; }
+
+    .toast {
+      position: fixed; bottom: 2rem; right: 2rem;
+      background: #2d6a4f; color: #fff; padding: 1rem 2rem;
+      border-radius: 8px; font-weight: 500; z-index: 200;
+      opacity: 0; transform: translateY(20px); transition: all .3s; pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
+
+    @media (max-width: 768px) {
+      .hero .container { flex-direction: column; text-align: center; padding-top: 6rem; }
+      .hero-content h1 { font-size: 2.5rem; }
+      .hero-content p { max-width: 100%; }
+      .hero-buttons { justify-content: center; }
+      .about-grid, .contact-grid { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <nav>
+    <div class="container">
+      <div class="logo">Big<span>Pickle</span></div>
+      <ul class="nav-links">
+        <li><a href="#about">About</a></li>
+        <li><a href="#products">Pickles</a></li>
+        <li><a href="#contact">Contact</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <section class="hero" id="home">
+    <div class="container">
+      <div class="hero-content">
+        <h1>Crunch worth<br>talking <span>about.</span></h1>
+        <p>Small-batch artisan pickles made the old-fashioned way. Live-fermented, never vinegar-brined, always packed with flavor.</p>
+        <div class="hero-buttons">
+          <a href="#products" class="btn btn-primary">Shop Pickles</a>
+          <a href="#about" class="btn btn-outline">Our Story</a>
+        </div>
+      </div>
+      <div class="hero-visual">
+        <svg viewBox="0 0 300 300" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <ellipse cx="150" cy="200" rx="60" ry="80" fill="#2d6a4f" opacity=".15"/>
+          <ellipse cx="150" cy="190" rx="34" ry="70" fill="#40916c"/>
+          <ellipse cx="150" cy="130" rx="34" ry="18" fill="#52b788"/>
+          <ellipse cx="150" cy="240" rx="34" ry="18" fill="#2d6a4f"/>
+          <ellipse cx="140" cy="170" rx="3" ry="5" fill="#1b4332" opacity=".3"/>
+          <ellipse cx="162" cy="200" rx="3" ry="5" fill="#1b4332" opacity=".3"/>
+          <ellipse cx="145" cy="220" rx="3" ry="5" fill="#1b4332" opacity=".3"/>
+          <rect x="138" y="114" width="24" height="6" rx="3" fill="#e67e22"/>
+          <rect x="140" y="126" width="20" height="4" rx="2" fill="#e67e22" opacity=".7"/>
+          <rect x="142" y="250" width="16" height="4" rx="2" fill="#e67e22" opacity=".6"/>
+          <text x="150" y="290" text-anchor="middle" font-size="10" fill="#2d6a4f" font-weight="600">GOURMET PICKLES</text>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <section class="about" id="about">
+    <div class="container">
+      <h2>Our Story</h2>
+      <p class="subtitle">A family recipe, a big idea, and a whole lot of crunch.</p>
+      <div class="about-grid">
+        <div>
+          <p>Big Pickle started in a tiny Detroit kitchen with a single crock and a stubborn refusal to settle for the lifeless pickles lining grocery store shelves. We ferment our cucumbers the way pickles deserve — with time, patience, and real ingredients.</p>
+          <br>
+          <p>No preservatives. No artificial flavors. Just cucumbers, salt, spices, and the wild magic of lacto-fermentation. Every jar is packed by hand and left to rest until the flavor is just right.</p>
+        </div>
+        <div>
+          <p>We source our cucumbers from family farms in the Great Lakes region and work with local spice merchants to build blends you won't find anywhere else. From classic dill to fire-roasted habanero, each recipe is developed in batches small enough to get right.</p>
+          <br>
+          <p>Big taste, small batches — that's the Big Pickle promise.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="products" id="products">
+    <div class="container">
+      <h2>Our Pickles</h2>
+      <p class="subtitle">Hand-crafted flavors for every palate.</p>
+      <div class="product-grid">
+        <div class="product-card">
+          <div class="icon">🥒</div>
+          <h3>Classic Dill</h3>
+          <p>The one that started it all. Garlic, dill, and a 3-week ferment for that perfect snap.</p>
+          <span class="price">$9.00</span>
+        </div>
+        <div class="product-card">
+          <div class="icon">🌶️</div>
+          <h3>Fire Roasted Habanero</h3>
+          <p>Smoky heat that builds slow then sneaks up on you. Not for the faint of heart.</p>
+          <span class="price">$11.00</span>
+        </div>
+        <div class="product-card">
+          <div class="icon">🧄</div>
+          <h3>Garlic & Herb</h3>
+          <p>Rosemary, thyme, and enough garlic to keep vampires away for good. A customer favorite.</p>
+          <span class="price">$10.00</span>
+        </div>
+        <div class="product-card">
+          <div class="icon">🍯</div>
+          <h3>Bread & Butter</h3>
+          <p>Sweet, tangy, and addictive. Made with local wildflower honey and organic sugar.</p>
+          <span class="price">$9.00</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="contact" id="contact">
+    <div class="container">
+      <h2>Get in Touch</h2>
+      <p class="subtitle">Questions, wholesale orders, or just want to say hey?</p>
+      <div class="contact-grid">
+        <div class="contact-info">
+          <h3>Visit Us</h3>
+          <div class="detail"><span>📍</span> 1428 Grimes Ave, Detroit, MI</div>
+          <div class="detail"><span>📞</span> (313) 555-PICK</div>
+          <div class="detail"><span>✉️</span> crunch@bigpickle.com</div>
+          <h3 style="margin-top:2rem;">Hours</h3>
+          <p>Wed – Fri: 11am – 6pm<br>Saturday: 10am – 4pm<br>Sunday: 12pm – 4pm</p>
+        </div>
+        <form class="contact-form" id="contactForm">
+          <input type="text" placeholder="Your name" required>
+          <input type="email" placeholder="Email address" required>
+          <textarea placeholder="What's on your mind?" required></textarea>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Send Message</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container">
+      &copy; 2026 Big Pickle Co. Made with <strong>🥒</strong> in Detroit.
+    </div>
+  </footer>
+
+  <div class="toast" id="toast">Thanks for reaching out! We'll get back to you soon.</div>
+
+  <script>
+    document.getElementById('contactForm').addEventListener('submit', function(e) {
+      e.preventDefault();
+      this.reset();
+      const toast = document.getElementById('toast');
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 3500);
+    });
+
+    document.querySelectorAll('.nav-links a').forEach(link => {
+      link.addEventListener('click', e => {
+        e.preventDefault();
+        const target = document.querySelector(link.getAttribute('href'));
+        if (target) target.scrollIntoView({ behavior: 'smooth' });
+      });
+    });
+  </script>
+</body>
+</html>

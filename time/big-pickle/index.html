@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>time</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0f;
+    color: #e0e0e0;
+    font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+  }
+  canvas {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+  }
+  #ui {
+    position: relative;
+    z-index: 1;
+    text-align: center;
+    pointer-events: none;
+  }
+  #clock {
+    font-size: clamp(3rem, 10vw, 8rem);
+    font-weight: 300;
+    letter-spacing: 0.08em;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 60px rgba(100, 180, 255, 0.15);
+  }
+  #date {
+    font-size: clamp(0.8rem, 2vw, 1.2rem);
+    opacity: 0.5;
+    letter-spacing: 0.15em;
+    margin-top: 0.5rem;
+    text-transform: uppercase;
+  }
+  #bars {
+    margin-top: 2.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    align-items: center;
+  }
+  .bar-wrap {
+    width: clamp(200px, 40vw, 500px);
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .bar-label {
+    font-size: 0.65rem;
+    opacity: 0.4;
+    width: 3.2rem;
+    text-align: right;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    flex-shrink: 0;
+  }
+  .bar-track {
+    flex: 1;
+    height: 3px;
+    background: rgba(255,255,255,0.06);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 2px;
+    transition: width 0.3s linear;
+  }
+  .bar-pct {
+    font-size: 0.6rem;
+    opacity: 0.35;
+    width: 3.5rem;
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+  }
+  #year { background: linear-gradient(90deg, #6ee7b7, #3b82f6); }
+  #month { background: linear-gradient(90deg, #a78bfa, #f472b6); }
+  #day { background: linear-gradient(90deg, #fbbf24, #f97316); }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div id="ui">
+  <div id="clock">00:00:00</div>
+  <div id="date">Loading...</div>
+  <div id="bars">
+    <div class="bar-wrap">
+      <span class="bar-label">Year</span>
+      <div class="bar-track"><div class="bar-fill" id="year"></div></div>
+      <span class="bar-pct" id="year-pct">0.0%</span>
+    </div>
+    <div class="bar-wrap">
+      <span class="bar-label">Month</span>
+      <div class="bar-track"><div class="bar-fill" id="month"></div></div>
+      <span class="bar-pct" id="month-pct">0.0%</span>
+    </div>
+    <div class="bar-wrap">
+      <span class="bar-label">Day</span>
+      <div class="bar-track"><div class="bar-fill" id="day"></div></div>
+      <span class="bar-pct" id="day-pct">0.0%</span>
+    </div>
+  </div>
+</div>
+<script>
+  const bg = document.getElementById('bg');
+  const ctx = bg.getContext('2d');
+  let W, H;
+
+  function resize() {
+    W = bg.width = window.innerWidth;
+    H = bg.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const clockEl = document.getElementById('clock');
+  const dateEl = document.getElementById('date');
+  const yearFill = document.getElementById('year');
+  const monthFill = document.getElementById('month');
+  const dayFill = document.getElementById('day');
+  const yearPct = document.getElementById('year-pct');
+  const monthPct = document.getElementById('month-pct');
+  const dayPct = document.getElementById('day-pct');
+
+  const MONTH_DAYS = [31,28,31,30,31,30,31,31,30,31,30,31];
+
+  function isLeap(y) { return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; }
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  function update() {
+    const now = new Date();
+    const h = now.getHours(), m = now.getMinutes(), s = now.getSeconds(), ms = now.getMilliseconds();
+    clockEl.textContent = `${pad(h)}:${pad(m)}:${pad(s)}`;
+
+    const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+    const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+    dateEl.textContent = `${days[now.getDay()]}, ${months[now.getMonth()]} ${now.getDate()}, ${now.getFullYear()}`;
+
+    const y = now.getFullYear();
+    const start = new Date(y, 0, 0);
+    const diff = now - start;
+    const dayOfYear = Math.floor(diff / 86400000);
+    const yearTotal = isLeap(y) ? 366 : 365;
+    const yearProgress = (dayOfYear + (diff % 86400000) / 86400000) / yearTotal;
+
+    const md = MONTH_DAYS[now.getMonth()] + (now.getMonth() === 1 && isLeap(y) ? 1 : 0);
+    const monthProgress = (now.getDate() - 1 + (diff % 86400000) / 86400000) / md;
+
+    const dayProgress = ((h * 3600 + m * 60 + s + ms / 1000) / 86400);
+
+    yearFill.style.width = `${yearProgress * 100}%`;
+    monthFill.style.width = `${monthProgress * 100}%`;
+    dayFill.style.width = `${dayProgress * 100}%`;
+    yearPct.textContent = `${(yearProgress * 100).toFixed(2)}%`;
+    monthPct.textContent = `${(monthProgress * 100).toFixed(2)}%`;
+    dayPct.textContent = `${(dayProgress * 100).toFixed(2)}%`;
+  }
+
+  setInterval(update, 100);
+  update();
+
+  const particles = [];
+  for (let i = 0; i < 80; i++) {
+    particles.push({
+      x: Math.random(), y: Math.random(),
+      vx: (Math.random() - 0.5) * 0.0003,
+      vy: -Math.random() * 0.0005 - 0.0001,
+      r: Math.random() * 50 + 150,
+      g: Math.random() * 80 + 120,
+      b: 255,
+      a: Math.random() * 0.3 + 0.1,
+      size: Math.random() * 1.5 + 0.5,
+    });
+  }
+
+  function drawBG(t) {
+    ctx.clearRect(0, 0, W, H);
+
+    const cx = W / 2, cy = H / 2;
+    const maxR = Math.min(W, H) * 0.45;
+
+    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, maxR * 0.8);
+    grad.addColorStop(0, 'rgba(30, 60, 120, 0.03)');
+    grad.addColorStop(0.5, 'rgba(20, 30, 80, 0.02)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    const now = new Date();
+    const sec = now.getSeconds() + now.getMilliseconds() / 1000;
+    const min = now.getMinutes() + sec / 60;
+    const hr = (now.getHours() % 12) + min / 60;
+
+    const rings = [
+      { r: 0.85, ang: (sec / 60) * Math.PI * 2 - Math.PI / 2, label: 's', color: 'rgba(100,200,255,', w: 1 },
+      { r: 0.92, ang: (min / 60) * Math.PI * 2 - Math.PI / 2, label: 'm', color: 'rgba(130,230,180,', w: 1.5 },
+      { r: 1.0, ang: (hr / 12) * Math.PI * 2 - Math.PI / 2, label: 'h', color: 'rgba(250,200,100,', w: 2 },
+    ];
+
+    for (const ring of rings) {
+      const radius = maxR * ring.r;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+      ctx.lineWidth = ring.w;
+      ctx.stroke();
+
+      const x = cx + Math.cos(ring.ang) * radius;
+      const y = cy + Math.sin(ring.ang) * radius;
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, -Math.PI / 2, ring.ang);
+      ctx.strokeStyle = ring.color + '0.6)';
+      ctx.lineWidth = ring.w * 2.5;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(x, y, ring.w * 3, 0, Math.PI * 2);
+      ctx.fillStyle = ring.color + '0.8)';
+      ctx.fill();
+    }
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, maxR * 1.0 + 25, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.015)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, maxR * 0.85 - 20, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.01)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    for (const p of particles) {
+      p.x += p.vx;
+      p.y += p.vy;
+      if (p.y < -0.05) { p.y = 1.05; p.x = Math.random(); }
+      if (p.x < -0.05 || p.x > 1.05) p.vx *= -1;
+      const px = p.x * W, py = p.y * H;
+      ctx.beginPath();
+      ctx.arc(px, py, p.size, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${p.r|0},${p.g|0},${p.b|0},${p.a * (0.3 + 0.7 * Math.max(0, 1 - Math.abs(py - H * 0.5) / (H * 0.5)))})`;
+      ctx.fill();
+    }
+
+    requestAnimationFrame(drawBG);
+  }
+
+  requestAnimationFrame(drawBG);
+</script>
+</body>
+</html>

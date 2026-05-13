@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TypeArena - Competitive Typing</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app">
+  <div id="screen-join" class="screen active">
+    <div class="join-container">
+      <h1 class="title">⌨️ TYPE<em>ARENA</em></h1>
+      <p class="subtitle">Competitive multiplayer typing battles</p>
+      <div class="join-form">
+        <input type="text" id="username-input" placeholder="Enter your username" maxlength="20" autocomplete="off">
+        <button id="join-btn" class="btn btn-primary">Enter the Arena</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="screen-lobby" class="screen">
+    <div class="lobby-grid">
+      <div class="lobby-main">
+        <header class="lobby-header">
+          <h2 class="lobby-title">⌨️ TYPE<em>ARENA</em></h2>
+          <div class="player-info">
+            <span id="player-username" class="player-username"></span>
+            <span id="player-elo" class="player-elo"></span>
+            <span id="player-record" class="player-record"></span>
+          </div>
+        </header>
+        <div class="lobby-content">
+          <div id="state-idle" class="state-section">
+            <button id="queue-btn" class="btn btn-primary btn-large">Find Match</button>
+            <p class="state-hint">Click to enter the matchmaking queue</p>
+          </div>
+          <div id="state-queued" class="state-section hidden">
+            <div class="spinner"></div>
+            <p class="queued-text">Searching for opponent...</p>
+            <button id="cancel-btn" class="btn btn-secondary">Cancel</button>
+          </div>
+          <div id="state-countdown" class="state-section hidden">
+            <p class="countdown-number">3</p>
+            <p class="countdown-label">Get ready!</p>
+            <div class="opponent-info">
+              <span>vs <strong id="opponent-name-countdown"></strong></span>
+              <span class="opponent-elo" id="opponent-elo-countdown"></span>
+            </div>
+          </div>
+          <div id="state-playing" class="state-section hidden">
+            <div class="game-hud">
+              <div class="hud-player">
+                <span class="hud-label">YOU</span>
+                <span class="hud-wpm" id="your-wpm">0 WPM</span>
+                <span class="hud-progress" id="your-progress">0%</span>
+              </div>
+              <div class="hud-vs">VS</div>
+              <div class="hud-player">
+                <span class="hud-label" id="opponent-label">OPPONENT</span>
+                <span class="hud-wpm" id="opponent-wpm">0 WPM</span>
+                <span class="hud-progress" id="opponent-progress">0%</span>
+              </div>
+            </div>
+            <div class="progress-bar-container">
+              <div class="progress-bar" id="your-progress-bar"></div>
+            </div>
+            <div class="progress-bar-container opponent-bar">
+              <div class="progress-bar" id="opponent-progress-bar"></div>
+            </div>
+            <div class="quote-display" id="quote-display"></div>
+            <input type="text" id="typing-input" class="typing-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" disabled>
+            <div class="timer-display" id="timer-display">60s</div>
+          </div>
+          <div id="state-result" class="state-section hidden">
+            <div class="result-card" id="result-card">
+              <div class="result-icon" id="result-icon"></div>
+              <p class="result-text" id="result-text"></p>
+              <div class="result-stats">
+                <div class="stat">
+                  <span class="stat-label">Your WPM</span>
+                  <span class="stat-value" id="result-your-wpm">0</span>
+                </div>
+                <div class="stat">
+                  <span class="stat-label">Opponent WPM</span>
+                  <span class="stat-value" id="result-opponent-wpm">0</span>
+                </div>
+                <div class="stat">
+                  <span class="stat-label">ELO Change</span>
+                  <span class="stat-value" id="result-elo-change">0</span>
+                </div>
+              </div>
+              <div class="result-actions">
+                <button id="rematch-btn" class="btn btn-primary">Rematch</button>
+                <button id="queue-again-btn" class="btn btn-secondary">New Opponent</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="lobby-sidebar">
+        <h3 class="sidebar-title">Leaderboard</h3>
+        <div class="leaderboard" id="leaderboard">
+          <div class="lb-loading">Loading...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/game.js"></script>
+</body>
+</html>

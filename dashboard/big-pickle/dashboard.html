@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nexus Platform Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0f1117;
+  --surface: #1a1d29;
+  --surface-2: #232738;
+  --border: #2a2e3f;
+  --text: #e2e4eb;
+  --text-secondary: #8b8fa3;
+  --accent: #6c5ce7;
+  --accent-glow: rgba(108, 92, 231, 0.15);
+  --green: #00cec9;
+  --orange: #fdcb6e;
+  --red: #ff7675;
+  --blue: #74b9ff;
+  --radius: 12px;
+  --radius-sm: 8px;
+}
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  padding: 24px;
+  min-height: 100vh;
+}
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 28px;
+}
+.header h1 {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+}
+.header h1 span { color: var(--accent); }
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.status-dot {
+  display: inline-block;
+  width: 8px; height: 8px;
+  background: var(--green);
+  border-radius: 50%;
+  margin-right: 6px;
+  animation: pulse 2s infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+  margin-bottom: 24px;
+}
+.kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+}
+.kpi-card .label {
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 6px;
+}
+.kpi-card .value {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+.kpi-card .change {
+  font-size: 12px;
+  margin-top: 4px;
+}
+.kpi-card .change.up { color: var(--green); }
+.kpi-card .change.down { color: var(--red); }
+.grid-2col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.grid-3col {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+}
+.card h3 {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  margin-bottom: 16px;
+}
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+.card-header h3 { margin-bottom: 0; }
+.badge {
+  font-size: 11px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--accent-glow);
+  color: var(--accent);
+  font-weight: 500;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+th {
+  text-align: left;
+  padding: 8px 10px;
+  color: var(--text-secondary);
+  font-weight: 500;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+td {
+  padding: 10px;
+  border-bottom: 1px solid var(--border);
+}
+tr:last-child td { border-bottom: none; }
+.status-badge {
+  font-size: 11px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-weight: 500;
+}
+.status-badge.ok { background: rgba(0, 206, 201, 0.15); color: var(--green); }
+.status-badge.warn { background: rgba(253, 203, 110, 0.15); color: var(--orange); }
+.status-badge.err { background: rgba(255, 118, 117, 0.15); color: var(--red); }
+.chart-wrapper { position: relative; height: 200px; }
+.chart-wrapper-tall { position: relative; height: 220px; }
+.plan-list { display: flex; flex-direction: column; gap: 12px; }
+.plan-item { display: flex; justify-content: space-between; align-items: center; }
+.plan-item .name { font-size: 13px; }
+.plan-item .revenue { font-size: 13px; font-weight: 600; }
+.plan-bar { height: 4px; background: var(--surface-2); border-radius: 4px; margin-top: 4px; overflow: hidden; }
+.plan-bar-fill { height: 100%; border-radius: 4px; }
+@media (max-width: 900px) {
+  .grid-2col, .grid-3col { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>nexus<span>.dev</span></h1>
+  <div class="header-right">
+    <span><span class="status-dot"></span>All systems operational</span>
+    <span>Last 30 days</span>
+  </div>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="label">Active Users</div>
+    <div class="value">12,847</div>
+    <div class="change up">+8.2% vs last period</div>
+  </div>
+  <div class="kpi-card">
+    <div class="label">Total Revenue</div>
+    <div class="value">$94,230</div>
+    <div class="change up">+12.4% vs last period</div>
+  </div>
+  <div class="kpi-card">
+    <div class="label">API Requests</div>
+    <div class="value">3.2M</div>
+    <div class="change up">+5.7% vs last period</div>
+  </div>
+  <div class="kpi-card">
+    <div class="label">Avg Response Time</div>
+    <div class="value">142ms</div>
+    <div class="change down">-3.1% vs last period</div>
+  </div>
+</div>
+
+<div class="grid-2col">
+  <div class="card">
+    <div class="card-header">
+      <h3>User Growth</h3>
+      <span class="badge">+22% this month</span>
+    </div>
+    <div class="chart-wrapper-tall">
+      <canvas id="userGrowthChart"></canvas>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header">
+      <h3>Daily API Volume</h3>
+      <span class="badge">3.2M total</span>
+    </div>
+    <div class="chart-wrapper-tall">
+      <canvas id="apiVolumeChart"></canvas>
+    </div>
+  </div>
+</div>
+
+<div class="grid-3col">
+  <div class="card">
+    <div class="card-header">
+      <h3>Top Endpoints</h3>
+      <span class="badge">Last 7 days</span>
+    </div>
+    <table>
+      <thead><tr><th>Endpoint</th><th>Requests</th><th>Avg ms</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td><code>GET /users</code></td><td>842K</td><td>45</td><td><span class="status-badge ok">OK</span></td></tr>
+        <tr><td><code>POST /orders</code></td><td>521K</td><td>128</td><td><span class="status-badge ok">OK</span></td></tr>
+        <tr><td><code>GET /products</code></td><td>394K</td><td>62</td><td><span class="status-badge ok">OK</span></td></tr>
+        <tr><td><code>PUT /profile</code></td><td>118K</td><td>203</td><td><span class="status-badge warn">Slow</span></td></tr>
+        <tr><td><code>DELETE /cache</code></td><td>12K</td><td>89</td><td><span class="status-badge err">Err 3%</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
+    <div class="card-header">
+      <h3>Plan Revenue</h3>
+      <span class="badge">MTD</span>
+    </div>
+    <div class="plan-list">
+      <div>
+        <div class="plan-item">
+          <span class="name">Enterprise</span>
+          <span class="revenue">$48,200</span>
+        </div>
+        <div class="plan-bar"><div class="plan-bar-fill" style="width:51%;background:#6c5ce7;"></div></div>
+      </div>
+      <div>
+        <div class="plan-item">
+          <span class="name">Pro</span>
+          <span class="revenue">$31,500</span>
+        </div>
+        <div class="plan-bar"><div class="plan-bar-fill" style="width:33%;background:#00cec9;"></div></div>
+      </div>
+      <div>
+        <div class="plan-item">
+          <span class="name">Team</span>
+          <span class="revenue">$11,200</span>
+        </div>
+        <div class="plan-bar"><div class="plan-bar-fill" style="width:12%;background:#fdcb6e;"></div></div>
+      </div>
+      <div>
+        <div class="plan-item">
+          <span class="name">Starter</span>
+          <span class="revenue">$3,330</span>
+        </div>
+        <div class="plan-bar"><div class="plan-bar-fill" style="width:4%;background:#ff7675;"></div></div>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header">
+      <h3>Error Breakdown</h3>
+      <span class="badge">Today</span>
+    </div>
+    <div class="chart-wrapper">
+      <canvas id="errorChart"></canvas>
+    </div>
+  </div>
+</div>
+
+<script>
+// Common config
+Chart.defaults.color = '#8b8fa3';
+Chart.defaults.borderColor = '#2a2e3f';
+Chart.defaults.font.family = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+
+// ── User Growth (line) ──
+new Chart(document.getElementById('userGrowthChart'), {
+  type: 'line',
+  data: {
+    labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4', 'Week 5', 'Week 6', 'Week 7', 'Week 8'],
+    datasets: [{
+      label: 'Active',
+      data: [8400, 9200, 10100, 10800, 11200, 11800, 12400, 12847],
+      borderColor: '#6c5ce7',
+      backgroundColor: 'rgba(108, 92, 231, 0.08)',
+      fill: true,
+      tension: 0.4,
+      pointRadius: 3,
+      pointBackgroundColor: '#6c5ce7',
+    }, {
+      label: 'New signups',
+      data: [2100, 2450, 2700, 2900, 2600, 3100, 3400, 3600],
+      borderColor: '#00cec9',
+      backgroundColor: 'rgba(0, 206, 201, 0.05)',
+      fill: true,
+      tension: 0.4,
+      pointRadius: 3,
+      pointBackgroundColor: '#00cec9',
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      y: { beginAtZero: true, grid: { color: '#232738' } },
+      x: { grid: { display: false } }
+    }
+  }
+});
+
+// ── API Volume (bar) ──
+new Chart(document.getElementById('apiVolumeChart'), {
+  type: 'bar',
+  data: {
+    labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+    datasets: [{
+      label: 'Requests (M)',
+      data: [0.52, 0.48, 0.55, 0.61, 0.58, 0.29, 0.22],
+      backgroundColor: [
+        'rgba(108,92,231,0.7)', 'rgba(108,92,231,0.7)', 'rgba(108,92,231,0.7)',
+        'rgba(108,92,231,0.9)', 'rgba(108,92,231,0.7)', 'rgba(108,92,231,0.4)', 'rgba(108,92,231,0.3)'
+      ],
+      borderRadius: 4,
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      y: { beginAtZero: true, grid: { color: '#232738' }, ticks: { callback: v => v + 'M' } },
+      x: { grid: { display: false } }
+    }
+  }
+});
+
+// ── Error Breakdown (doughnut) ──
+new Chart(document.getElementById('errorChart'), {
+  type: 'doughnut',
+  data: {
+    labels: ['4xx Client', '5xx Server', 'Timeout', 'Rate Limited'],
+    datasets: [{
+      data: [58, 22, 13, 7],
+      backgroundColor: ['#fdcb6e', '#ff7675', '#74b9ff', '#6c5ce7'],
+      borderWidth: 0,
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    cutout: '65%',
+    plugins: {
+      legend: {
+        position: 'bottom',
+        labels: { padding: 12, usePointStyle: true, pointStyleWidth: 8, font: { size: 11 } }
+      }
+    }
+  }
+});
+</script>
+
+</body>
+</html>

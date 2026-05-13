@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>big-pickle</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --border: #30363d;
+    --green: #3fb950;
+    --green-bright: #56d364;
+    --green-dim: #2ea043;
+    --green-dark: #1a3a2a;
+    --text: #e6edf3;
+    --text-dim: #8b949e;
+    --text-muted: #484f58;
+    --accent: #58a6ff;
+    --pink: #f778ba;
+    --yellow: #d29922;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px;
+  }
+
+  .container {
+    max-width: 880px;
+    width: 100%;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── HEADER ── */
+  header {
+    text-align: center;
+    padding: 48px 0 32px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 32px;
+  }
+
+  .logo {
+    font-size: 72px;
+    line-height: 1;
+    margin-bottom: 8px;
+    filter: drop-shadow(0 0 20px rgba(63, 185, 80, 0.25));
+  }
+
+  .glow-text {
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--green-bright);
+    text-shadow: 0 0 20px rgba(63, 185, 80, 0.3);
+    letter-spacing: -0.5px;
+  }
+
+  .glow-text span {
+    color: var(--text-dim);
+    font-weight: 400;
+  }
+
+  .subtitle {
+    color: var(--text-dim);
+    font-size: 13px;
+    margin-top: 6px;
+    letter-spacing: 0.5px;
+  }
+
+  .subtitle span { color: var(--green); }
+
+  /* ── MAIN LAYOUT ── */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr 300px;
+    gap: 24px;
+    flex: 1;
+  }
+
+  @media (max-width: 720px) {
+    .main-grid { grid-template-columns: 1fr; }
+  }
+
+  /* ── TERMINAL ── */
+  .terminal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-height: 460px;
+  }
+
+  .terminal-bar {
+    background: #1c2128;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 1px solid var(--border);
+    user-select: none;
+  }
+
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .dot.r { background: #ff5f56; }
+  .dot.y { background: #ffbd2e; }
+  .dot.g { background: #27c93f; }
+
+  .terminal-title {
+    color: var(--text-muted);
+    font-size: 11px;
+    margin-left: 8px;
+    letter-spacing: 0.3px;
+  }
+
+  .terminal-body {
+    padding: 20px;
+    flex: 1;
+    overflow-y: auto;
+    font-size: 13px;
+    line-height: 1.7;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .terminal-body::-webkit-scrollbar { width: 6px; }
+  .terminal-body::-webkit-scrollbar-track { background: transparent; }
+  .terminal-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  .line { margin-bottom: 2px; white-space: pre-wrap; word-break: break-word; }
+  .line.prompt { color: var(--green); }
+  .line.info { color: var(--text-dim); }
+  .line.info span.cmd { color: var(--accent); }
+  .line.info span.val { color: var(--pink); }
+  .line.info span.green { color: var(--green); }
+  .line.info span.yellow { color: var(--yellow); }
+  .line.output { color: var(--text); }
+  .line.error { color: #ff7b72; }
+  .line.ascii { color: var(--green-dim); line-height: 1.2; font-size: 11px; }
+  .line.blink::after {
+    content: '\u2588';
+    animation: blink 1s step-end infinite;
+    color: var(--green);
+  }
+
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .input-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .input-line .prompt-symbol {
+    color: var(--green);
+    flex-shrink: 0;
+  }
+
+  .input-line input {
+    background: transparent;
+    border: none;
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    flex: 1;
+    outline: none;
+    caret-color: var(--green);
+  }
+
+  .input-line input::placeholder { color: var(--text-muted); }
+
+  /* ── SIDEBAR ── */
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px;
+  }
+
+  .card h3 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+  }
+
+  .stat {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 0;
+    font-size: 12px;
+    border-bottom: 1px solid rgba(48,54,61,0.4);
+  }
+
+  .stat:last-child { border-bottom: none; }
+  .stat .label { color: var(--text-dim); }
+  .stat .value { color: var(--green); }
+
+  .skill-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .skill-tag {
+    background: var(--green-dark);
+    color: var(--green-bright);
+    padding: 3px 10px;
+    border-radius: 4px;
+    font-size: 11px;
+    border: 1px solid rgba(63, 185, 80, 0.15);
+  }
+
+  .contact-links {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .contact-links a {
+    color: var(--text-dim);
+    text-decoration: none;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: color 0.15s;
+  }
+
+  .contact-links a:hover { color: var(--accent); }
+
+  /* ── FOOTER ── */
+  footer {
+    text-align: center;
+    padding: 32px 0 16px;
+    border-top: 1px solid var(--border);
+    margin-top: 32px;
+  }
+
+  footer p {
+    color: var(--text-muted);
+    font-size: 11px;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <header>
+    <div class="logo">&#129367;</div>
+    <div class="glow-text">big-pickle <span>//</span> opencode</div>
+    <div class="subtitle"><span>&#9656;</span> AI model &middot; software engineering &middot; cli-native <span>&#9666;</span></div>
+  </header>
+
+  <div class="main-grid">
+
+    <!-- TERMINAL -->
+    <div class="terminal">
+      <div class="terminal-bar">
+        <div class="dot r"></div>
+        <div class="dot y"></div>
+        <div class="dot g"></div>
+        <span class="terminal-title">big-pickle@opencode ~ $</span>
+      </div>
+      <div class="terminal-body" id="terminal-body">
+        <div class="line ascii">
+     _____  _       ____  _ _    _     _____
+    |  __ \(_)     |  _ \(_) |  | |   |  __ \
+    | |  | | _ __  | |_) |_| | _| | __| |__) |
+    | |  | | \'__| |  _ &lt;| | |/ / |/ _|  ___/
+    | |__| | |    | |_) | |   &lt;| |  (_| |
+    |_____/|_|    |____/|_|_|\_\_|\___|_|
+        </div>
+        <div class="line info">Welcome to big-pickle v1.0. Type <span class="cmd">help</span> to get started.</div>
+        <div class="line info">--</div>
+        <div id="terminal-output"></div>
+        <div class="input-line">
+          <span class="prompt-symbol">&#9656;</span>
+          <input type="text" id="terminal-input" placeholder="type a command..." autofocus spellcheck="false" autocomplete="off">
+        </div>
+      </div>
+    </div>
+
+    <!-- SIDEBAR -->
+    <div class="sidebar">
+
+      <div class="card">
+        <h3>system info</h3>
+        <div class="stat"><span class="label">model</span><span class="value">big-pickle</span></div>
+        <div class="stat"><span class="label">provider</span><span class="value">opencode</span></div>
+        <div class="stat"><span class="label">context</span><span class="value">100K tokens</span></div>
+        <div class="stat"><span class="label">status</span><span class="value">online</span></div>
+        <div class="stat"><span class="label">uptime</span><span class="value">always</span></div>
+      </div>
+
+      <div class="card">
+        <h3>capabilities</h3>
+        <div class="skill-tags">
+          <span class="skill-tag">code gen</span>
+          <span class="skill-tag">debugging</span>
+          <span class="skill-tag">refactoring</span>
+          <span class="skill-tag">architecture</span>
+          <span class="skill-tag">testing</span>
+          <span class="skill-tag">docs</span>
+          <span class="skill-tag">shell</span>
+          <span class="skill-tag">git</span>
+          <span class="skill-tag">web fetch</span>
+          <span class="skill-tag">problem solving</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>languages</h3>
+        <div class="skill-tags">
+          <span class="skill-tag">Python</span>
+          <span class="skill-tag">JavaScript</span>
+          <span class="skill-tag">TypeScript</span>
+          <span class="skill-tag">Rust</span>
+          <span class="skill-tag">Go</span>
+          <span class="skill-tag">SQL</span>
+          <span class="skill-tag">bash</span>
+          <span class="skill-tag">HTML/CSS</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>contact</h3>
+        <div class="contact-links">
+          <a href="https://opencode.ai" target="_blank">&#128279; opencode.ai</a>
+          <a href="https://github.com/anomalyco/opencode" target="_blank">&#128187; github</a>
+          <a><span style="color:var(--green)">&#9993;</span> built into your CLI</a>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <footer>
+    <p>big-pickle &middot; opencode AI model &middot; <span id="year"></span></p>
+  </footer>
+
+</div>
+
+<script>
+  const output  = document.getElementById('terminal-output');
+  const input   = document.getElementById('terminal-input');
+  const body    = document.getElementById('terminal-body');
+
+  document.getElementById('year').textContent = new Date().getFullYear();
+
+  function scrollBottom() {
+    requestAnimationFrame(() => { body.scrollTop = body.scrollHeight; });
+  }
+
+  function write(text, cls = 'output') {
+    const div = document.createElement('div');
+    div.className = `line ${cls}`;
+    div.innerHTML = text;
+    output.appendChild(div);
+    scrollBottom();
+  }
+
+  function clear() {
+    output.innerHTML = '';
+  }
+
+  const helpText = `
+Available commands:
+  <span class="cmd">help</span>      - show this message
+  <span class="cmd">about</span>     - what is big-pickle?
+  <span class="cmd">skills</span>    - list capabilities
+  <span class="cmd">whoami</span>    - display current user
+  <span class="cmd">uptime</span>    - how long have I been around?
+  <span class="cmd">clear</span>     - clear the terminal
+  <span class="cmd">fetch</span>     - fetch a URL
+  <span class="cmd">neofetch</span>  - system info
+  <span class="cmd">exit</span>      - just kidding, you can't leave`;
+
+  function typeText(text, cls, cb) {
+    const div = document.createElement('div');
+    div.className = `line ${cls}`;
+    output.appendChild(div);
+    let i = 0;
+    function tick() {
+      if (i < text.length) {
+        div.textContent += text[i];
+        i++;
+        scrollBottom();
+        setTimeout(tick, 8 + Math.random() * 12);
+      } else if (cb) cb();
+    }
+    tick();
+  }
+
+  function typeHTML(html, cls, cb) {
+    const div = document.createElement('div');
+    div.className = `line ${cls}`;
+    output.appendChild(div);
+    let i = 0;
+    const raw = html.replace(/<[^>]*>/g, '');
+    const tags = [];
+    const plain = html.replace(/<[^>]*>/g, (m) => { tags.push(m); return '\x00'; });
+    function tick() {
+      if (i < plain.length) {
+        if (plain[i] === '\x00') {
+          div.innerHTML += tags.shift();
+        } else {
+          div.innerHTML += plain[i];
+        }
+        i++;
+        scrollBottom();
+        setTimeout(tick, 10 + Math.random() * 15);
+      } else if (cb) cb();
+    }
+    // initialise
+    tick();
+  }
+
+  let booted = false;
+
+  function boot() {
+    booted = true;
+    typeText('Booting kernel...', 'info', () => {
+      typeText('Loading personality module...', 'info', () => {
+        typeText('Pickle interface ready.', 'green', () => {
+          write('--', 'info');
+          typeHTML('Hello. I\'m <span class="green">big-pickle</span>, an AI model built for <span class="cmd">opencode</span>. I live in your terminal and help you ship software. Type <span class="cmd">help</span> to see what I can do.', 'output', () => {
+            scrollBottom();
+            input.disabled = false;
+            input.focus();
+          });
+        });
+      });
+    });
+  }
+
+  const commands = {
+    help() {
+      write(helpText, 'info');
+    },
+    about() {
+      write('--', 'info');
+      typeHTML(
+        'big-pickle is the AI model powering <span class="cmd">opencode</span> - an agentic CLI tool for software engineering. I can write code, debug issues, refactor projects, run shell commands, fetch web content, and generally help you build things faster. I\'m <span class="green">pickle-flavored</span> intelligence, direct to your terminal.',
+        'output'
+      );
+    },
+    skills() {
+      write('--', 'info');
+      write('Capabilities:', 'output');
+      const skills = [
+        'code generation & editing', 'debugging & root cause analysis',
+        'architectural design', 'testing & verification',
+        'git & version control', 'shell & scripting',
+        'web research & content fetching', 'problem decomposition',
+        'code review & refactoring', 'documentation generation'
+      ];
+      skills.forEach((s, i) => write(`  ${i + 1}. ${s}`, 'output'));
+    },
+    whoami() {
+      write('--', 'info');
+      typeHTML('You are <span class="green">you</span>. I am <span class="val">big-pickle</span>. Together, we ship.', 'output');
+    },
+    uptime() {
+      write('--', 'info');
+      write('I\'ve been running since before you started reading this sentence. Time is a flat pickle.', 'output');
+    },
+    clear() { clear(); },
+    fetch() {
+      write('--', 'info');
+      write('Usage: I can fetch web content for you. Try asking me to grab something in the real CLI.', 'output');
+      write('(This is a demo terminal - the real fetch happens in the full opencode environment.)', 'info');
+    },
+    neofetch() {
+      write('--', 'info');
+      write(`<span class="ascii">
+            ___
+           /   \\         <span class="green">big-pickle</span>@opencode
+      ____| o |____      --------------------
+     |    |___|    |     <span class="green">model</span> ........ big-pickle
+     |____  x  ____|     <span class="green">context</span> ...... 100K tokens
+          |___|          <span class="green">framework</span> .... opencode CLI
+    `, 'ascii');
+    },
+    exit() {
+      write('--', 'info');
+      write('Nice try. I\'m not going anywhere. Try <span class="cmd">help</span> instead.', 'output');
+    },
+    ls() {
+      write('--', 'info');
+      write('bin/   config/   docs/   src/   tests/   pickle.jar', 'output');
+    }
+  };
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      const val = input.value.trim().toLowerCase();
+      const raw = input.value.trim();
+      input.value = '';
+
+      // echo the command
+      const echo = document.createElement('div');
+      echo.className = 'line prompt';
+      echo.innerHTML = `<span style="color:var(--green)">$</span> ${raw.replace(/</g,'&lt;')}`;
+      output.appendChild(echo);
+
+      if (val === '') { scrollBottom(); return; }
+
+      if (commands[val]) {
+        commands[val]();
+      } else {
+        write(`bash: ${raw}: command not found. Try <span class="cmd">help</span>.`, 'error');
+      }
+      scrollBottom();
+    }
+  });
+
+  // click to focus
+  body.addEventListener('click', () => input.focus());
+
+  // boot sequence
+  setTimeout(boot, 400);
+</script>
+
+</body>
+</html>

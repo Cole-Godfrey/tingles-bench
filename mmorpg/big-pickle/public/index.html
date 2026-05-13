@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Big Pickle MMORPG</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="game-container">
+    <div id="sidebar">
+      <div id="player-info">
+        <h3 id="player-name">Adventurer</h3>
+        <div id="hp-bar-container">
+          <div id="hp-bar"></div>
+          <span id="hp-text">100/100</span>
+        </div>
+      </div>
+      <div id="minimap-container">
+        <canvas id="minimap" width="180" height="135"></canvas>
+      </div>
+      <div id="online-count">Online: 0</div>
+      <div id="player-list"></div>
+    </div>
+    <div id="main-area">
+      <canvas id="game" width="800" height="600"></canvas>
+      <div id="chat-container">
+        <div id="chat-messages"></div>
+        <div id="chat-input-area">
+          <input type="text" id="chat-input" placeholder="Press Enter to chat..." maxlength="120">
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="js/network.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
